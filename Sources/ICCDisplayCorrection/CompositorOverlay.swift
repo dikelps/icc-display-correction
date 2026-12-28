@@ -4,11 +4,14 @@ import QuartzCore
 
 @MainActor
 final class CompositorOverlay: NSWindow {
+    private static let refreshAnimationKey = "refreshBackdrop"
+    private let backdrop: CALayer
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
     init(screen: NSScreen, table: CorrectionTable) throws {
-        let backdrop = try Self.makeBackdrop(image: table.image)
+        backdrop = try Self.makeBackdrop(image: table.image)
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
 
         isReleasedWhenClosed = false
@@ -39,6 +42,26 @@ final class CompositorOverlay: NSWindow {
         }
         setValue(false, forKey: "canHostLayersInWindowServer")
         setValue(true, forKey: "canHostLayersInWindowServer")
+    }
+
+    func setFullscreenRefresh(_ enabled: Bool) {
+        let key = Self.refreshAnimationKey
+        let isRefreshing = backdrop.animation(forKey: key) != nil
+        guard enabled != isRefreshing else { return }
+        if !enabled {
+            backdrop.removeAnimation(forKey: key)
+            return
+        }
+
+        // WindowServer can miss updates from a fullscreen video surface behind the backdrop.
+        // One Float step keeps WindowServer refreshing the backdrop without a visible fade.
+        let refresh = CABasicAnimation(keyPath: "opacity")
+        refresh.fromValue = NSNumber(value: Float(1).nextDown)
+        refresh.toValue = NSNumber(value: Float(1))
+        refresh.duration = 1
+        refresh.autoreverses = true
+        refresh.repeatCount = .infinity
+        backdrop.add(refresh, forKey: key)
     }
 
     private static func makeBackdrop(image: CGImage) throws -> CALayer {

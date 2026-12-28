@@ -61,10 +61,12 @@ private struct ProfileChoice: Codable {
 
 @MainActor
 private final class AppController: NSObject, NSApplicationDelegate {
+    private static let fullscreenRefreshBrowsers = ["org.mozilla.firefox", "com.apple.Safari"]
     private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
         ?? "3D LUT Display Correction"
     private let defaults = UserDefaults.standard
     private let profilesKey = "DisplayProfiles"
+    private let workingSpacesKey = "DisplayWorkingSpaces"
     private let selectedKey = "SelectedDisplay"
     private var statusItem: NSStatusItem?
     private var choices: [String: ProfileChoice] = [:]
@@ -73,6 +75,7 @@ private final class AppController: NSObject, NSApplicationDelegate {
     private var displayKey: String?
     private var preparingDisplayKey: String?
     private var refreshScheduled = false
+    private var fullscreenMonitor: Timer?
 
     private var displays: [Display] { NSScreen.screens.compactMap(Display.init(screen:)) }
 
@@ -94,6 +97,11 @@ private final class AppController: NSObject, NSApplicationDelegate {
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(scheduleRefresh(_:)),
                                                          name: NSWorkspace.screensDidWakeNotification, object: nil)
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateFullscreenMonitoring(_:)),
+                                                             name: name, object: nil)
+        }
         let profileChanged = Notification.Name(kColorSyncDisplayDeviceProfilesNotification.takeUnretainedValue() as String)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(scheduleRefresh(_:)),
                                                             name: profileChanged, object: nil)
@@ -106,6 +114,7 @@ private final class AppController: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        fullscreenMonitor?.invalidate()
         for overlay in overlays.values { overlay.close() }
     }
 
@@ -146,6 +155,23 @@ private final class AppController: NSObject, NSApplicationDelegate {
         let choose = command("Choose ICC Profile…", #selector(chooseProfile), shortcut: "o")
         choose.isEnabled = selected != nil && preparingDisplayKey == nil
         menu.addItem(choose)
+        if let selected {
+            let item = NSMenuItem(title: "Working Color Space", action: nil, keyEquivalent: "")
+            let options = NSMenu()
+            options.autoenablesItems = false
+            let preferred = workingSpace(for: selected.key)
+            for space in WorkingColorSpace.allCases {
+                let option = command(space.name, #selector(selectWorkingSpace(_:)))
+                option.representedObject = space.rawValue
+                option.state = space == preferred ? .on : .off
+                option.isEnabled = preparingDisplayKey == nil
+                options.addItem(option)
+            }
+            item.submenu = options
+            item.isEnabled = preparingDisplayKey == nil
+            item.toolTip = "The preferred color space for this display’s generated calibration profile."
+            menu.addItem(item)
+        }
         let toggleTitle = enabled ? "Turn Correction Off" : "Turn Correction On"
         let isPreparingThisDisplay = preparingDisplayKey != nil && preparingDisplayKey == selected?.key
         let toggle = command(isPreparingThisDisplay ? "Preparing System Calibration…" : toggleTitle,
@@ -164,6 +190,7 @@ private final class AppController: NSObject, NSApplicationDelegate {
         statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: appName)
         statusItem?.button?.toolTip = "\(appName) is \(overlays.isEmpty ? "off" : "on")"
         statusItem?.menu = menu
+        monitorFullscreenWindows(on: connected)
     }
 
     private func command(_ title: String, _ action: Selector, shortcut: String = "") -> NSMenuItem {
@@ -177,6 +204,35 @@ private final class AppController: NSObject, NSApplicationDelegate {
         displayKey = key
         defaults.set(key, forKey: selectedKey)
         renderMenu()
+    }
+
+    private func workingSpace(for key: String) -> WorkingColorSpace {
+        let saved = defaults.dictionary(forKey: workingSpacesKey)?[key] as? String
+        return saved.flatMap(WorkingColorSpace.init(rawValue:)) ?? .displayP3
+    }
+
+    private func saveWorkingSpace(_ space: WorkingColorSpace, for key: String) {
+        var saved = defaults.dictionary(forKey: workingSpacesKey) ?? [:]
+        saved[key] = space.rawValue
+        defaults.set(saved, forKey: workingSpacesKey)
+    }
+
+    @objc private func selectWorkingSpace(_ item: NSMenuItem) {
+        guard preparingDisplayKey == nil, let display = selectedDisplay,
+              let value = item.representedObject as? String, let space = WorkingColorSpace(rawValue: value) else { return }
+        guard overlays[display.key] != nil, var choice = choices[display.key] else {
+            saveWorkingSpace(space, for: display.key)
+            renderMenu()
+            return
+        }
+        do {
+            let url = try choice.resolve()
+            enableCorrection(choice, from: url, on: display, changingSpace: space)
+        } catch {
+            errors[display.key] = error.localizedDescription
+            showAlert(error.localizedDescription)
+            renderMenu()
+        }
     }
 
     @objc private func chooseProfile() {
@@ -238,7 +294,9 @@ private final class AppController: NSObject, NSApplicationDelegate {
         renderMenu()
     }
 
-    private func enableCorrection(_ choice: ProfileChoice, from url: URL, on display: Display) {
+    private func enableCorrection(_ choice: ProfileChoice, from url: URL, on display: Display,
+                                  changingSpace: WorkingColorSpace? = nil) {
+        let space = changingSpace ?? workingSpace(for: display.key)
         preparingDisplayKey = display.key
         renderMenu()
         Task { [weak self] in
@@ -251,18 +309,22 @@ private final class AppController: NSObject, NSApplicationDelegate {
 
             do {
                 let profile = try CorrectionTable.readDisplayProfile(at: url)
-                if let uuid = display.uuid, let calibration = try SystemCalibrationProfile(source: profile) {
+                if let uuid = display.uuid {
+                    let calibration = try SystemCalibrationProfile(source: profile, space: space)
                     let name = display.screen.localizedName
-                    guard try await calibration.activate(displayID: display.id, uuid: uuid, displayName: name,
-                                                         confirmChange: { self.confirmSystemProfileChange($0, display: name) }) else {
-                        return
+                    let applied = try await calibration.activate(displayID: display.id, uuid: uuid, displayName: name,
+                                                                 confirmSelection: changingSpace != nil) { change in
+                        self.confirmSystemProfileChange(change, display: name, space: space,
+                                                        usesLinearRamp: calibration.usesLinearRamp)
                     }
+                    guard applied else { return }
                 }
 
                 guard let connected = displays.first(where: { $0.key == display.key && $0.id == display.id }) else {
                     throw CorrectionError.unavailableDisplayProfile
                 }
                 try apply(profile, to: connected)
+                if let changingSpace { saveWorkingSpace(changingSpace, for: display.key) }
                 choices[display.key] = choice
                 errors[display.key] = nil
                 saveChoices()
@@ -274,12 +336,26 @@ private final class AppController: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func confirmSystemProfileChange(_ replacing: Bool, display name: String) -> Bool {
+    private func confirmSystemProfileChange(_ change: SystemCalibrationProfile.Change, display name: String,
+                                            space: WorkingColorSpace, usesLinearRamp: Bool) -> Bool {
         let alert = NSAlert()
-        alert.messageText = replacing ? "Update the System Calibration Profile?" : "Create a System Calibration Profile?"
-        let action = replacing ? "replace its saved" : "save an"
-        alert.informativeText = "\(appName) will \(action) sRGB profile with these RGB calibration curves and select it in macOS for \(name)."
-        alert.addButton(withTitle: replacing ? "Update and Apply" : "Create and Apply")
+        let ramp = usesLinearRamp
+            ? "This ICC has no GPU calibration curves. The profile will load a linear (1.0) GPU gamma ramp."
+            : "The profile will load the imported RGB calibration curves."
+        switch change {
+        case .create:
+            alert.messageText = "Create a System Calibration Profile?"
+            alert.informativeText = "Create and select a \(space.name) profile in macOS for \(name).\n\n\(ramp)"
+            alert.addButton(withTitle: "Create and Apply")
+        case .replace:
+            alert.messageText = "Update the System Calibration Profile?"
+            alert.informativeText = "Replace the saved calibration profile for \(name) with \(space.name) and select it in macOS.\n\n\(ramp)"
+            alert.addButton(withTitle: "Update and Apply")
+        case .select:
+            alert.messageText = "Switch the System Calibration Profile?"
+            alert.informativeText = "Select the saved \(space.name) calibration profile for \(name) in macOS."
+            alert.addButton(withTitle: "Switch and Apply")
+        }
         alert.addButton(withTitle: "Cancel")
         NSApplication.shared.activate()
         return alert.runModal() == .alertFirstButtonReturn
@@ -294,6 +370,55 @@ private final class AppController: NSObject, NSApplicationDelegate {
         next.orderFrontRegardless()
         overlays[display.key] = next
         CATransaction.commit()
+    }
+
+    @objc private func updateFullscreenMonitoring(_: Notification?) {
+        monitorFullscreenWindows(on: displays)
+    }
+
+    private func monitorFullscreenWindows(on connected: [Display]) {
+        let browsers = Set(Self.fullscreenRefreshBrowsers.flatMap { bundleID in
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map(\.processIdentifier)
+        })
+        guard connected.count > 1, !overlays.isEmpty, !browsers.isEmpty else {
+            fullscreenMonitor?.invalidate()
+            fullscreenMonitor = nil
+            for overlay in overlays.values { overlay.setFullscreenRefresh(false) }
+            return
+        }
+
+        if fullscreenMonitor == nil {
+            // A window can enter fullscreen in the current Space, without an app or Space change notification.
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updateFullscreenMonitoring(nil)
+                }
+            }
+            timer.tolerance = 0.25
+            RunLoop.main.add(timer, forMode: .common)
+            fullscreenMonitor = timer
+        }
+        refreshFullscreenOverlays(for: browsers, on: connected)
+    }
+
+    private func refreshFullscreenOverlays(for browsers: Set<pid_t>, on connected: [Display]) {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] else { return }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let frames = windows.compactMap { window -> (owner: pid_t, frame: CGRect)? in
+            guard let owner = window[kCGWindowOwnerPID as String] as? pid_t, owner != pid,
+                  let level = window[kCGWindowLayer as String] as? Int, (0..<NSWindow.Level.statusBar.rawValue).contains(level),
+                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let info = window[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: info) else { return nil }
+            return (owner, frame)
+        }
+        for display in connected {
+            guard let overlay = overlays[display.key] else { continue }
+            let bounds = CGDisplayBounds(display.id).insetBy(dx: 1, dy: 1)
+            let fullscreenWindow = frames.first { $0.frame.contains(bounds) }
+            overlay.setFullscreenRefresh(fullscreenWindow.map { browsers.contains($0.owner) } ?? false)
+        }
     }
 
     @objc private func scheduleRefresh(_ notification: Notification) {

@@ -25,7 +25,7 @@ enum CorrectionError: LocalizedError {
         case .invalidCalibration:
             return "The profile’s display calibration curves could not be read."
         case .unavailableSystemProfile:
-            return "The sRGB system calibration profile could not be created."
+            return "The system calibration profile could not be created."
         case .systemProfileNotSelected:
             return "macOS could not select the system calibration profile for this display."
         case .systemCalibrationNotLoaded:
