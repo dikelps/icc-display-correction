@@ -61,6 +61,8 @@ private struct ProfileChoice: Codable {
 
 @MainActor
 private final class AppController: NSObject, NSApplicationDelegate {
+    private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        ?? "3D LUT Display Correction"
     private let defaults = UserDefaults.standard
     private let profilesKey = "DisplayProfiles"
     private let selectedKey = "SelectedDisplay"
@@ -156,11 +158,11 @@ private final class AppController: NSObject, NSApplicationDelegate {
             menu.addItem(turnAllOff)
         }
         menu.addItem(.separator())
-        menu.addItem(command("Quit ICC Display Correction", #selector(quit), shortcut: "q"))
+        menu.addItem(command("Quit \(appName)", #selector(quit), shortcut: "q"))
 
         let symbol = overlays.isEmpty ? "circle.lefthalf.filled" : "circle.fill"
-        statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "ICC Display Correction")
-        statusItem?.button?.toolTip = overlays.isEmpty ? "ICC Display Correction is off" : "ICC Display Correction is on"
+        statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: appName)
+        statusItem?.button?.toolTip = "\(appName) is \(overlays.isEmpty ? "off" : "on")"
         statusItem?.menu = menu
     }
 
@@ -276,7 +278,7 @@ private final class AppController: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = replacing ? "Update the System Calibration Profile?" : "Create a System Calibration Profile?"
         let action = replacing ? "replace its saved" : "save an"
-        alert.informativeText = "ICC Display Correction will \(action) sRGB profile with these RGB calibration curves and select it in macOS for \(name)."
+        alert.informativeText = "\(appName) will \(action) sRGB profile with these RGB calibration curves and select it in macOS for \(name)."
         alert.addButton(withTitle: replacing ? "Update and Apply" : "Create and Apply")
         alert.addButton(withTitle: "Cancel")
         NSApplication.shared.activate()
@@ -339,7 +341,7 @@ private final class AppController: NSObject, NSApplicationDelegate {
 
     private func showAlert(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "ICC Display Correction"
+        alert.messageText = appName
         alert.informativeText = message
         alert.alertStyle = .warning
         NSApplication.shared.activate()

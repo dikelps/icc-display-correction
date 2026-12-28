@@ -35,7 +35,7 @@ enum CorrectionError: LocalizedError {
         case .unavailableImage:
             return "The 3D lookup table could not be prepared for the compositor."
         case .unavailableCompositor:
-            return "This macOS version did not expose the compositor filter needed by ICC Display Correction."
+            return "The compositor filter is unavailable on this version of macOS."
         }
     }
 }
