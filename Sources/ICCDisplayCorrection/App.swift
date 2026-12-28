@@ -380,7 +380,7 @@ private final class AppController: NSObject, NSApplicationDelegate {
         let browsers = Set(Self.fullscreenRefreshBrowsers.flatMap { bundleID in
             NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map(\.processIdentifier)
         })
-        guard connected.count > 1, !overlays.isEmpty, !browsers.isEmpty else {
+        guard !overlays.isEmpty, !browsers.isEmpty else {
             fullscreenMonitor?.invalidate()
             fullscreenMonitor = nil
             for overlay in overlays.values { overlay.setFullscreenRefresh(false) }
