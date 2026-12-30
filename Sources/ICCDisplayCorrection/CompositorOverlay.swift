@@ -10,8 +10,9 @@ final class CompositorOverlay: NSWindow {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    init(screen: NSScreen, table: CorrectionTable) throws {
-        backdrop = try Self.makeBackdrop(image: table.image)
+    init(screen: NSScreen, tables: [CorrectionTable], dither: HDRDither? = nil) throws {
+        guard let output = tables.last else { throw CorrectionError.unavailableCompositor }
+        backdrop = try Self.makeBackdrop(tables: tables)
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
 
         isReleasedWhenClosed = false
@@ -20,8 +21,8 @@ final class CompositorOverlay: NSWindow {
         hasShadow = false
         ignoresMouseEvents = true
         animationBehavior = .none
-        colorSpace = NSColorSpace(cgColorSpace: table.colorSpace)
-        level = .statusBar
+        colorSpace = NSColorSpace(cgColorSpace: output.colorSpace)
+        level = DesktopLayers.correction
         collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .stationary, .ignoresCycle]
         setFrame(screen.frame, display: false)
 
@@ -31,6 +32,10 @@ final class CompositorOverlay: NSWindow {
         backdrop.frame = host.bounds
         backdrop.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         host.layer?.addSublayer(backdrop)
+        if let dither {
+            let layer = dither.layer(in: host.bounds, backingScale: screen.backingScaleFactor)
+            host.layer?.addSublayer(layer)
+        }
         contentView = host
 
         // Recreate this window’s layer hosting with the backdrop already in its tree.
@@ -64,7 +69,7 @@ final class CompositorOverlay: NSWindow {
         backdrop.add(refresh, forKey: key)
     }
 
-    private static func makeBackdrop(image: CGImage) throws -> CALayer {
+    private static func makeBackdrop(tables: [CorrectionTable]) throws -> CALayer {
         guard let filterClass = NSClassFromString("CAFilter"),
               let backdropClass = NSClassFromString("CABackdropLayer") else {
             throw CorrectionError.unavailableCompositor
@@ -82,19 +87,25 @@ final class CompositorOverlay: NSWindow {
         let createFilter = unsafeBitCast(method_getImplementation(filterMethod), to: FilterFactory.self)
         let createLayer = unsafeBitCast(method_getImplementation(layerMethod), to: LayerFactory.self)
 
-        guard let filter = createFilter(filterClass as AnyObject, filterFactory, "lut")?
-                .takeUnretainedValue() as? NSObject,
-              let backdrop = createLayer(backdropClass as AnyObject, layerFactory)?
+        guard let backdrop = createLayer(backdropClass as AnyObject, layerFactory)?
                 .takeUnretainedValue() as? CALayer,
-              filter.responds(to: NSSelectorFromString("inputKeys")),
-              let keys = filter.perform(NSSelectorFromString("inputKeys"))?.takeUnretainedValue() as? [String],
-              keys.contains("inputColorMap"), keys.contains("inputScale"),
               backdrop.responds(to: NSSelectorFromString("setWindowServerAware:")) else {
             throw CorrectionError.unavailableCompositor
         }
 
-        filter.setValue(image, forKey: "inputColorMap")
-        filter.setValue(1, forKey: "inputScale")
+        let filters = try tables.map { table in
+            let inputKeys = NSSelectorFromString("inputKeys")
+            guard let filter = createFilter(filterClass as AnyObject, filterFactory, "lut")?
+                    .takeUnretainedValue() as? NSObject,
+                  filter.responds(to: inputKeys),
+                  let keys = filter.perform(inputKeys)?.takeUnretainedValue() as? [String],
+                  keys.contains("inputColorMap"), keys.contains("inputScale") else {
+                throw CorrectionError.unavailableCompositor
+            }
+            filter.setValue(table.image, forKey: "inputColorMap")
+            filter.setValue(table.inputScale, forKey: "inputScale")
+            return filter
+        }
         backdrop.setValue(true, forKey: "windowServerAware")
         if backdrop.responds(to: NSSelectorFromString("setAllowsSubstituteColor:")) {
             backdrop.setValue(true, forKey: "allowsSubstituteColor")
@@ -106,7 +117,7 @@ final class CompositorOverlay: NSWindow {
             backdrop.setValue(1.0, forKey: "scale")
         }
         backdrop.masksToBounds = true
-        backdrop.filters = [filter]
+        backdrop.filters = filters
         return backdrop
     }
 }

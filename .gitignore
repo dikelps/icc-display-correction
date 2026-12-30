@@ -3,3 +3,5 @@
 build/
 /verification/
 .DS_Store
+__pycache__/
+/Calibration/.venv/

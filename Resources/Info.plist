@@ -8,14 +8,16 @@
     <string>3D LUT Display Correction</string>
     <key>CFBundleExecutable</key>
     <string>ICCDisplayCorrection</string>
+    <key>CFBundleIconFile</key>
+    <string>Correction.icns</string>
     <key>CFBundleIdentifier</key>
     <string>local.icc-display-correction</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.1</string>
+    <string>0.3.0</string>
     <key>CFBundleVersion</key>
-    <string>4</string>
+    <string>13</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -33,6 +35,36 @@
             <array>
                 <string>com.apple.colorsync-profile</string>
             </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>HDR Shaper and LUT Preset</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>local.icc-display-correction.hdr-lut-pair</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>local.icc-display-correction.hdr-lut-pair</string>
+            <key>UTTypeDescription</key>
+            <string>HDR Shaper and LUT Preset</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>com.apple.package</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>hdrlut</string>
+                </array>
+            </dict>
         </dict>
     </array>
 </dict>

@@ -1,0 +1,2 @@
+# Preserve the exact bytes of the spectral samples covered by the catalog checksums.
+Resources/HDRCalibration/Samples/*.ccss -text whitespace=-blank-at-eol,-blank-at-eof linguist-vendored

@@ -2,36 +2,13 @@ import ColorSync
 import CoreGraphics
 import Foundation
 
-enum WorkingColorSpace: String, CaseIterable {
-    case sRGB, displayP3, rec2020, adobeRGB
-
-    var name: String {
-        switch self {
-        case .sRGB: "sRGB"
-        case .displayP3: "Display P3"
-        case .rec2020: "Rec.2020 primaries"
-        case .adobeRGB: "Adobe RGB primaries"
-        }
-    }
-
-    fileprivate var standardProfileName: CFString {
-        switch self {
-        case .sRGB: kColorSyncSRGBProfile.takeUnretainedValue()
-        case .displayP3: kColorSyncDisplayP3Profile.takeUnretainedValue()
-        case .rec2020: kColorSyncITUR2020Profile.takeUnretainedValue()
-        case .adobeRGB: kColorSyncAdobeRGB1998Profile.takeUnretainedValue()
-        }
-    }
-}
-
 struct SystemCalibrationProfile {
     enum Change { case create, replace, select }
 
     static let userProfileDirectory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/ColorSync/Profiles/ICC Display Correction", isDirectory: true)
 
-    private static let colorantTags = ["rXYZ", "gXYZ", "bXYZ"]
-    private static let workingEncodingTags = colorantTags + ["rTRC", "gTRC", "bTRC", "wtpt", "chad"]
+    private static let workingEncodingTags = ["rXYZ", "gXYZ", "bXYZ"] + ["rTRC", "gTRC", "bTRC", "wtpt", "chad"]
     private static let linearCalibrationTag: Data = {
         let samples = (0...255).map { UInt16($0) * 257 }
         // A table-form vcgt with three channels of 256 big-endian 16-bit samples.
@@ -41,20 +18,42 @@ struct SystemCalibrationProfile {
         tag.append(entries.map(\.bigEndian).withUnsafeBytes { Data($0) })
         return tag
     }()
+    private static let linearHDRCalibrationTag: Data = {
+        // WindowServer clamps extended values at the end of a sampled vcgt.
+        // The formula form gives HDR a unity transfer across its full range.
+        let channel: [UInt32] = [0x00010000, 0, 0x00010000]
+        let entries = [UInt32(1)] + channel + channel + channel
+        var tag = Data("vcgt".utf8)
+        tag.append(Data(count: 4))
+        tag.append(entries.map(\.bigEndian).withUnsafeBytes { Data($0) })
+        return tag
+    }()
 
     let usesLinearRamp: Bool
-    private let space: WorkingColorSpace
     private let baseProfile: ColorSyncProfile
     private let calibrationTag: Data
     private let calibrationRamp: GammaRamp
+    private let isHDR: Bool
 
-    init(source: ColorSyncProfile, space: WorkingColorSpace) throws {
-        let sourceTag = Self.tag("vcgt", in: source)
+    init(source: ColorSyncProfile) throws {
+        try self.init(source: source, isHDR: false)
+    }
+
+    static func hdrDisplayP3() throws -> Self {
+        try Self(source: nil, isHDR: true)
+    }
+
+    private init(source: ColorSyncProfile?, isHDR: Bool) throws {
+        let sourceTag = source.flatMap { Self.tag("vcgt", in: $0) }
         usesLinearRamp = sourceTag == nil
-        self.space = space
-        baseProfile = try Self.makeBaseProfile(for: space)
-        calibrationTag = sourceTag ?? Self.linearCalibrationTag
-        calibrationRamp = try GammaRamp.profile(source)
+        self.isHDR = isHDR
+        guard let standard = ColorSyncProfileCreateWithName(kColorSyncDisplayP3Profile.takeUnretainedValue()) else {
+            throw CorrectionError.unavailableSystemProfile
+        }
+        baseProfile = standard.takeRetainedValue()
+        let linearTag = isHDR ? Self.linearHDRCalibrationTag : Self.linearCalibrationTag
+        calibrationTag = sourceTag ?? linearTag
+        calibrationRamp = try source.map(GammaRamp.profile) ?? .identity
     }
 
     @MainActor
@@ -64,7 +63,8 @@ struct SystemCalibrationProfile {
                   confirmChange: (Change) -> Bool) async throws -> Bool {
         let fileManager = FileManager.default
         let key = CFUUIDCreateString(nil, uuid) as String
-        let url = directory.appendingPathComponent(key).appendingPathExtension("icc")
+        let fileName = isHDR ? "\(key)-hdr" : key
+        let url = directory.appendingPathComponent(fileName).appendingPathExtension("icc")
         let exists = fileManager.fileExists(atPath: url.path)
 
         // A compatible profile already selected by the user can also supply the calibration.
@@ -76,7 +76,8 @@ struct SystemCalibrationProfile {
             if confirmSelection && !confirmChange(.select) { return false }
         } else {
             guard confirmChange(exists ? .replace : .create) else { return false }
-            let name = "\(displayName) \(space.name) Calibration (\(key.prefix(8)))"
+            let profileName = isHDR ? "HDR Display P3" : "Display P3 Calibration"
+            let name = "\(displayName) \(profileName) (\(key.prefix(8)))"
             let data = try makeProfile(named: name)
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
@@ -103,7 +104,7 @@ struct SystemCalibrationProfile {
         }
     }
 
-    private func isActive(displayID: CGDirectDisplayID) -> Bool {
+    func isActive(displayID: CGDirectDisplayID) -> Bool {
         guard let active = ColorSyncProfileCreateWithDisplayID(displayID)?.takeRetainedValue(),
               matches(active), let live = GammaRamp.live(displayID: displayID) else { return false }
         if let bytes = CGDisplayCopyColorSpace(displayID).copyICCData(),
@@ -128,25 +129,6 @@ struct SystemCalibrationProfile {
               let baseTags = Self.encodingTags(in: baseProfile),
               baseTags == Self.encodingTags(in: candidate) else { return false }
         return baseTags.allSatisfy { Self.tag($0, in: baseProfile) == Self.tag($0, in: candidate) }
-    }
-
-    private static func makeBaseProfile(for space: WorkingColorSpace) throws -> ColorSyncProfile {
-        guard let standard = ColorSyncProfileCreateWithName(space.standardProfileName)?.takeRetainedValue() else {
-            throw CorrectionError.unavailableSystemProfile
-        }
-        if space == .sRGB || space == .displayP3 { return standard }
-
-        // These D65 colorants are adapted to the same D50 PCS as Display P3.
-        // Retain its sRGB transfer curve for SDR and replace only the primaries.
-        guard let p3 = ColorSyncProfileCreateWithName(WorkingColorSpace.displayP3.standardProfileName)?.takeRetainedValue(),
-              let profile = ColorSyncProfileCreateMutableCopy(p3)?.takeRetainedValue() else {
-            throw CorrectionError.unavailableSystemProfile
-        }
-        for signature in colorantTags {
-            guard let colorant = tag(signature, in: standard) else { throw CorrectionError.unavailableSystemProfile }
-            ColorSyncProfileSetTag(profile, signature as CFString, colorant as CFData)
-        }
-        return profile
     }
 
     private func makeProfile(named name: String) throws -> Data {
@@ -174,7 +156,7 @@ struct SystemCalibrationProfile {
     }
 
     private static func legacyDescriptionTag(_ name: String) -> Data {
-        let ascii = name.data(using: .ascii, allowLossyConversion: true) ?? Data("sRGB Calibration".utf8)
+        let ascii = name.data(using: .ascii, allowLossyConversion: true) ?? Data("Display P3 Calibration".utf8)
         let length = UInt32(ascii.count + 1).bigEndian
         var tag = Data("desc".utf8)
         tag.append(Data(count: 4))

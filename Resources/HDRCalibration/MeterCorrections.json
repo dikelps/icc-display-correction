@@ -1,0 +1,170 @@
+[
+  {
+    "key": "pfs",
+    "title": "PFS phosphor WLED family",
+    "group": "LCD backlights",
+    "sha256": "6e3565577baed3227213e4029e2b5ba1475848dce80a7aa75bbef4ba952888f0",
+    "installedFile": "PFS_Phosphor_Family_31Jan17.ccss"
+  },
+  {
+    "key": "white",
+    "title": "White LED family",
+    "group": "LCD backlights",
+    "sha256": "89bd81cff62f5494402fafc9f0e1278b6d270d6b95a44140907cbfc3480f7523",
+    "installedFile": "WLEDFamily_07Feb11.ccss"
+  },
+  {
+    "key": "rg12",
+    "title": "GB-r / RG phosphor · 2012",
+    "group": "LCD backlights",
+    "sha256": "55d23726dbcb6eb23093b724e83d911e062b0c327fb85e105bde9f0c98c14fde",
+    "installedFile": "RG_Phosphor_Family_25Jul12.ccss"
+  },
+  {
+    "key": "rg11",
+    "title": "RG phosphor · 2011",
+    "group": "LCD backlights",
+    "sha256": "9e65dfbdab0d31723f3474705d711ed30e5a1e080157d0f63f81842661ddcb3a",
+    "installedFile": "RG_Phosphor_Family_13Dec11.ccss"
+  },
+  {
+    "key": "rgb",
+    "title": "RGB LED family",
+    "group": "LCD backlights",
+    "sha256": "0bac1cc6d6d7a5a0a646fe68518efb99c36f507fcb4cd09d87cbbedf45fbbb35",
+    "installedFile": "RGBLEDFamily_07Feb11.ccss"
+  },
+  {
+    "key": "q9",
+    "title": "Quantum dot · Samsung Q9",
+    "group": "LCD backlights",
+    "sha256": "7de671ddfb06c4fe4752599d0fec51894542ea88dd70963e94f33f81b1234f2a",
+    "installedFile": "Samsung Q9 75_ (i1 Pro).ccss"
+  },
+  {
+    "key": "pfslg",
+    "title": "PFS phosphor WLED · LG UltraFine",
+    "group": "LCD backlights",
+    "sha256": "199b8a55f8f58fc802792269c18235f527f97b69c341611ce9c5626c3ab6e57b",
+    "source": "https://colorimetercorrections.displaycal.net/?get=1&hash=63ff9ee82cbb7bb9fe83177b0afbfc94"
+  },
+  {
+    "key": "wleds22",
+    "title": "White LED · Samsung S22C450",
+    "group": "LCD backlights",
+    "sha256": "e912fd6057c666bd5740feadaaa49f8b53294bf6dad799937e771df858ebdbc0",
+    "source": "https://colorimetercorrections.displaycal.net/?get=1&hash=03c0d335b1c0bc8754cd8ad6d5bded17"
+  },
+  {
+    "key": "qc24",
+    "title": "Quantum dot · Samsung C24FG7x",
+    "group": "LCD backlights",
+    "sha256": "e457f12c7a5e9451c731c344ad063dece95b494538ca6d050e9458d04f33563a",
+    "source": "https://colorimetercorrections.displaycal.net/?get=1&hash=8e89a0d01753f90df4a254c3bca9f18a"
+  },
+  {
+    "key": "woled",
+    "title": "WOLED · LG 6 Series",
+    "group": "OLED panels",
+    "sha256": "7a793fb0d1ad274aee3a7fc3dd0ac1bd4b29799d93ab2e6558ac026d882381c6",
+    "source": "https://colorimetercorrections.displaycal.net/?get=1&hash=a2d2e72e1effab53d7054cee1dfb4bd6"
+  },
+  {
+    "key": "oled18",
+    "title": "RGB OLED family · 2018",
+    "group": "OLED panels",
+    "sha256": "4d8ff5a68770490fdac842c63a1592cb00a6055ebd5f3c0947d51cd13d39255c",
+    "installedFile": "OLEDFamily_28Aug18.ccss"
+  },
+  {
+    "key": "oled12",
+    "title": "RGB OLED · Sony PVM-2541",
+    "group": "OLED panels",
+    "sha256": "4de3950d55f208b7e80e739807ce9f0c1e8f2c381e9918d577faf14a08dd2960",
+    "installedFile": "OLEDFamily_20Jul12.ccss"
+  },
+  {
+    "key": "oledc8",
+    "title": "WOLED · LG C8",
+    "group": "OLED panels",
+    "sha256": "3725d071b268c423234d8d737af9a9940e5c56a7686f028f5d95b46434d489ac",
+    "source": "https://colorimetercorrections.displaycal.net/?get=1&hash=cc04df24bae6b31b3727eb8de9780d99"
+  },
+  {
+    "key": "a95k",
+    "title": "QD-OLED · Sony A95K",
+    "group": "OLED panels",
+    "sha256": "b5d5c54b96e1e21123f96eaad0f85fa495b563c5f37475ed5818036107b082f2",
+    "source": "https://colorimetercorrections.displaycal.net/?get=1&hash=3295514f57307ec1466eb86883713f9d"
+  },
+  {
+    "key": "phl27",
+    "title": "RGB OLED · Philips 27E1N8900",
+    "group": "OLED panels",
+    "sha256": "4d0b77e23066615dad4548581dceee05174b6b5bbffa41e017342c723138257b",
+    "source": "https://colorimetercorrections.displaycal.net/?get=1&hash=8134fd05c4a02324db36920b73fbba0c"
+  },
+  {
+    "key": "u2413",
+    "title": "GB-r LED · Dell U2413",
+    "group": "Specific LCD panels",
+    "sha256": "f00db0f372e66dc2381fca3508bedec75dec5706eaf2dfd20a223df198a2318d",
+    "installedFile": "Dell_U2413_25Jul12.ccss"
+  },
+  {
+    "key": "hp",
+    "title": "PFS · HP DreamColor Z24x G2",
+    "group": "Specific LCD panels",
+    "sha256": "e33b58e6a693296dbca4b4f294132391215c4bf7f6d6c7a915ef26ec560386ef",
+    "installedFile": "HP_DreamColor_Z24x_NewPanel.ccss"
+  },
+  {
+    "key": "mbp",
+    "title": "PFS · MacBook Pro 2016",
+    "group": "Specific LCD panels",
+    "sha256": "c14d59105cb9577559e75594178eff39e003dd16d9260a448e5865a7569758c9",
+    "source": "https://www.argyllcms.com/doc/ccsss/MacBookProRetina2016.ccss"
+  },
+  {
+    "key": "panasonic",
+    "title": "PFS · Panasonic VVX17P051J00",
+    "group": "Specific LCD panels",
+    "sha256": "2f8867877addb4454f7ba28c4b78401da4ef3facea9b42957c29af39f7cc92b5",
+    "installedFile": "Panasonic VVX17P051J00.ccss"
+  },
+  {
+    "key": "ccfl",
+    "title": "CCFL family",
+    "group": "Other technologies",
+    "sha256": "dbbcbe0b77af158353beeab466a2cf0ec09b57dcf6a7f31f2e26e0e60987c43a",
+    "installedFile": "CCFLFamily_07Feb11.ccss"
+  },
+  {
+    "key": "wgccfl",
+    "title": "Wide-gamut CCFL",
+    "group": "Other technologies",
+    "sha256": "e697fa098f47eecf834691b7414bcf144601a530216c50d055b4cee142ec6674",
+    "installedFile": "WGCCFLFamily_07Feb11.ccss"
+  },
+  {
+    "key": "plasma",
+    "title": "Plasma",
+    "group": "Other technologies",
+    "sha256": "968262cc25fc5be3c5d60f9a037ae6abf4bc6f76d569442f5cc7a2e4069f9922",
+    "installedFile": "PlasmaFamily_20Jul12.ccss"
+  },
+  {
+    "key": "projector",
+    "title": "Projector family",
+    "group": "Other technologies",
+    "sha256": "e7828464d18c1c9bd345633cb160035b129f3060aa78d1c493875dfa7efec1ad",
+    "installedFile": "ProjectorFamily_07Feb11.ccss"
+  },
+  {
+    "key": "crt",
+    "title": "CRT · ArgyllCMS",
+    "group": "Other technologies",
+    "sha256": "3c00fc260a2296aeba07f521db73acaca2e23fa8936d3a11b47ca975cf33c8ed",
+    "installedFile": "CRT.ccss"
+  }
+]

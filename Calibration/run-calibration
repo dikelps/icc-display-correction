@@ -1,0 +1,22 @@
+#!/bin/sh
+# Keep the display awake only for the lifetime of this process.
+set -eu
+cd "$(dirname "$0")"
+export PYTHONDONTWRITEBYTECODE=1
+export VECLIB_MAXIMUM_THREADS=3 OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
+unset PYTHONPATH PYTHONHOME
+runtime="$HOME/Library/Application Support/3D LUT Display Correction/Calibration Runtime"
+if [ -n "${HDR_PYTHON:-}" ]; then
+    python="$HDR_PYTHON"
+elif [ -x "$runtime/bin/python3" ]; then
+    python="$runtime/bin/python3"
+elif [ -x .venv/bin/python3 ]; then
+    python="$PWD/.venv/bin/python3"
+else
+    python=python3
+fi
+if ! "$python" -c 'import numpy,scipy' >/dev/null 2>&1; then
+    echo 'A Python environment with NumPy and SciPy is required. See Calibration/README.md.' >&2
+    exit 1
+fi
+exec /usr/bin/caffeinate -di "$python" -u -m hdr_calibration "$@"
